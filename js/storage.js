@@ -1,6 +1,6 @@
 /**
- * Curated Character Roster, Special Powers Registry, and Local Stats Storage.
- * Designed to scale cleanly to many characters without runtime add/delete UI.
+ * Curated Hero Roster, Special Powers Registry, and High Scores Storage
+ * (Cloudflare KV `/api/scores` with automatic localStorage fallback).
  */
 
 (function (CC) {
@@ -72,7 +72,7 @@
   };
 
   /**
-   * Master Roster — add new characters here as cartoon heads are added to ./photos/
+   * Master Hero Roster — add new heroes here as voxel heads are added to ./photos/
    */
   const ROSTER = [
     {
@@ -81,6 +81,7 @@
       photoDataUrl: 'photos/Dad.png',
       croppedDataUrl: 'photos/Dad.png',
       style: 'bobblehead',
+      bodyType: 'human',
       color: '#2f89ff',
       powerId: 'dad_blaster',
       isCutoutHead: true,
@@ -91,7 +92,9 @@
       photoDataUrl: 'photos/Loafy.png',
       croppedDataUrl: 'photos/Loafy.png',
       style: 'bobblehead',
-      color: '#ff9f1a',
+      bodyType: 'dog',
+      color: '#e5b363',
+      collarColor: '#ef4444',
       powerId: 'loaf_bark',
       isCutoutHead: true,
     },
@@ -101,6 +104,7 @@
       photoDataUrl: 'photos/ViniJr.png',
       croppedDataUrl: 'photos/ViniJr.png',
       style: 'bobblehead',
+      bodyType: 'human',
       color: '#f5b800',
       powerId: 'vini_ball',
       isCutoutHead: true,
@@ -111,11 +115,15 @@
       photoDataUrl: 'photos/TaylorSwift.png',
       croppedDataUrl: 'photos/TaylorSwift.png',
       style: 'bobblehead',
+      bodyType: 'human',
       color: '#ec4899',
       powerId: 'taylor_highnote',
       isCutoutHead: true,
     },
   ];
+
+  const SCORES_KEY = 'crossy_heroes_scores_v1';
+  const USERNAME_KEY = 'crossy_heroes_username';
 
   function loadCharBestScores() {
     try {
@@ -152,6 +160,7 @@
       coins: Number(localStorage.getItem('crossy_crew_coins') || 0),
       selectedId: localStorage.getItem('crossy_crew_selected') || ROSTER[0].id,
       cameosEnabled: localStorage.getItem('crossy_crew_cameos') !== '0',
+      username: localStorage.getItem(USERNAME_KEY) || '',
     };
   }
 
@@ -168,6 +177,99 @@
     if (partial.cameosEnabled !== undefined) {
       localStorage.setItem('crossy_crew_cameos', partial.cameosEnabled ? '1' : '0');
     }
+    if (partial.username !== undefined) {
+      localStorage.setItem(USERNAME_KEY, String(partial.username));
+    }
+  }
+
+  function normalizeScores(list) {
+    if (!Array.isArray(list)) return [];
+    const cleaned = list
+      .filter((x) => x && typeof x.username === 'string' && x.username.trim().length > 0 && Number.isFinite(Number(x.score)))
+      .map((x) => ({
+        id: String(x.id || `${x.username}_${x.score}_${x.ts || 0}`),
+        username: x.username.trim().slice(0, 18),
+        score: Math.max(0, Math.floor(Number(x.score))),
+        charId: String(x.charId || 'dad'),
+        charName: String(x.charName || 'Hero'),
+        ts: Number(x.ts || Date.now()),
+      }));
+    // Deduplicate by id
+    const byId = new Map();
+    for (const item of cleaned) byId.set(item.id, item);
+    const out = Array.from(byId.values());
+    out.sort((a, b) => (b.score - a.score) || (b.ts - a.ts));
+    return out.slice(0, 200);
+  }
+
+  function loadLocalScores() {
+    try {
+      const raw = localStorage.getItem(SCORES_KEY);
+      return normalizeScores(raw ? JSON.parse(raw) : []);
+    } catch {
+      return [];
+    }
+  }
+
+  function saveLocalScores(scores) {
+    try {
+      localStorage.setItem(SCORES_KEY, JSON.stringify(normalizeScores(scores)));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+
+  async function fetchLeaderboard() {
+    const local = loadLocalScores();
+    if (!window.location.protocol.startsWith('http')) {
+      return local;
+    }
+    try {
+      const resp = await fetch('/api/scores', { cache: 'no-store' });
+      if (!resp.ok) return local;
+      const data = await resp.json();
+      const remote = Array.isArray(data) ? data : (data.scores || []);
+      const merged = normalizeScores([...remote, ...local]);
+      saveLocalScores(merged);
+      return merged;
+    } catch {
+      return local;
+    }
+  }
+
+  async function submitScore(entry) {
+    const record = {
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      username: String(entry.username || '').trim().slice(0, 18),
+      score: Math.max(0, Math.floor(Number(entry.score || 0))),
+      charId: String(entry.charId || 'dad'),
+      charName: String(entry.charName || 'Hero'),
+      ts: Date.now(),
+    };
+    const updatedLocal = normalizeScores([record, ...loadLocalScores()]);
+    saveLocalScores(updatedLocal);
+
+    if (!window.location.protocol.startsWith('http')) {
+      return { record, scores: updatedLocal };
+    }
+
+    try {
+      const resp = await fetch('/api/scores', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(record),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        const remote = Array.isArray(data) ? data : (data.scores || []);
+        const merged = normalizeScores([...remote, ...updatedLocal]);
+        saveLocalScores(merged);
+        return { record, scores: merged };
+      }
+    } catch {
+      // Offline fallback already saved locally
+    }
+    return { record, scores: updatedLocal };
   }
 
   CC.storage = {
@@ -177,5 +279,8 @@
     saveCharBestScore,
     getGlobalStats,
     saveGlobalStats,
+    loadLocalScores,
+    fetchLeaderboard,
+    submitScore,
   };
 })(window.CrossyCrew = window.CrossyCrew || {});

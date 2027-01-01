@@ -1,7 +1,8 @@
 /**
- * Main game controller & 60 FPS loop for Crossy Crew.
- * Supports curated scalable character roster, Dad's Car Blaster,
- * Loaf's Time-Freeze Bark, in-game power-ups, and smooth Crossy gameplay.
+ * Main game controller & 60 FPS loop for Crossy Heroes.
+ * Supports required usernames, persistent all-user leaderboard (Cloudflare KV + localStorage),
+ * curated scalable voxel heroes, Dad/Vini obliterate powers, Loafy/Taylor freeze powers,
+ * and dropped prop death animations.
  */
 
 (function (CC) {
@@ -14,6 +15,9 @@ const {
   saveCharBestScore,
   getGlobalStats,
   saveGlobalStats,
+  loadLocalScores,
+  fetchLeaderboard,
+  submitScore,
 } = CC.storage;
 
 const HOP_DURATION = 0.115;
@@ -26,7 +30,7 @@ const CAUSE_LABELS = {
   camera: 'LEFT BEHIND!',
 };
 
-class CrossyCrewGame {
+class CrossyHeroesGame {
   constructor() {
     this.canvas = document.getElementById('game-canvas');
     this.renderer = new Renderer(this.canvas);
@@ -44,6 +48,13 @@ class CrossyCrewGame {
       ? stats.selectedId
       : (this.crew[0]?.id || null);
     this.cameosEnabled = stats.cameosEnabled;
+    this.username = stats.username || '';
+
+    // Leaderboard state
+    this.leaderboard = loadLocalScores();
+    this.lbTab = 'all'; // 'all' | 'players'
+    this.lbOpen = false;
+    this.lastRunRecordId = null;
 
     // Game state
     this.state = 'MENU'; // MENU | PLAYING | DYING | GAMEOVER
@@ -65,10 +76,10 @@ class CrossyCrewGame {
     this.touchStart = null;
     this.toastTimer = null;
 
-    // Special Power runtime state (reset each run)
+    // Special Power runtime state
     this.powerCooldown = 0;
     this.powerMaxCooldown = 5.0;
-    this.powerUpgradeLevel = 0; // Dad: blast radius/rows; Loaf: freeze duration
+    this.powerUpgradeLevel = 0;
     this.powerCooldownLevel = 0;
     this.freezeTimer = 0;
     this.screenShake = 0;
@@ -81,7 +92,14 @@ class CrossyCrewGame {
     this.gameoverOverlay = document.getElementById('gameover-overlay');
     this.activeChip = document.getElementById('active-player-chip');
     this.activeAvatar = document.getElementById('active-player-avatar');
+    this.activeUserEl = document.getElementById('active-player-user');
     this.activeName = document.getElementById('active-player-name');
+    this.usernameInput = document.getElementById('input-player-name');
+    this.recentNamesBar = document.getElementById('recent-names-bar');
+    this.lbModal = document.getElementById('leaderboard-modal');
+    this.lbList = document.getElementById('lb-list');
+    this.lbTabAll = document.getElementById('tab-lb-all');
+    this.lbTabPlayers = document.getElementById('tab-lb-players');
     this.freezeOverlay = document.getElementById('freeze-overlay');
     this.freezeTimerText = document.getElementById('freeze-timer-text');
     this.powerHud = document.getElementById('power-hud');
@@ -141,6 +159,11 @@ class CrossyCrewGame {
     return base + this.powerUpgradeLevel * step;
   }
 
+  getTopLeaderboardScore() {
+    const topFromBoard = this.leaderboard.length > 0 ? this.leaderboard[0].score : 0;
+    return Math.max(this.bestScore, topFromBoard);
+  }
+
   resetPowerState() {
     const spec = this.getActivePowerSpec();
     this.powerCooldown = 0;
@@ -153,17 +176,29 @@ class CrossyCrewGame {
     this.updatePowerHud();
   }
 
-  init() {
+  async init() {
     this.renderer.resize();
     window.addEventListener('resize', () => this.renderer.resize());
+
+    if (this.username) {
+      this.usernameInput.value = this.username;
+    }
 
     this.updateHud();
     this.syncToggleButtons();
     this.renderCrewStrips();
+    this.renderRecentNameChips();
     this.updateMenuPowerBanner();
     this.resetToMenuWorld();
 
     requestAnimationFrame((t) => this.loop(t));
+
+    // Fetch live shared high scores from Cloudflare KV
+    this.leaderboard = await fetchLeaderboard();
+    this.bestScore = this.getTopLeaderboardScore();
+    this.updateHud();
+    this.renderRecentNameChips();
+    if (this.lbOpen) this.renderLeaderboardModal();
   }
 
   rebuildCrewMap() {
@@ -181,6 +216,24 @@ class CrossyCrewGame {
     this.updateActiveChip();
   }
 
+  validateUsername() {
+    const raw = (this.usernameInput.value || '').trim().slice(0, 18);
+    if (!raw) {
+      this.usernameInput.classList.remove('error');
+      void this.usernameInput.offsetWidth;
+      this.usernameInput.classList.add('error');
+      this.usernameInput.focus();
+      sound.playBlocked();
+      this.showToast('Please enter your username before starting!');
+      return false;
+    }
+    this.username = raw;
+    this.usernameInput.value = raw;
+    this.usernameInput.classList.remove('error');
+    saveGlobalStats({ username: raw });
+    return true;
+  }
+
   updateMenuPowerBanner() {
     const ch = this.getActiveChar();
     const spec = this.getActivePowerSpec();
@@ -193,12 +246,46 @@ class CrossyCrewGame {
     if (!banner) return;
     if (!spec) {
       document.getElementById('menu-power-icon').textContent = '🏃';
-      document.getElementById('menu-power-title').textContent = 'Classic Runner';
+      document.getElementById('menu-power-title').textContent = 'Classic Hero';
       document.getElementById('menu-power-desc').textContent = 'Pure Crossy skill — power-up orbs award bonus coins!';
     } else {
       document.getElementById('menu-power-icon').textContent = spec.icon;
       document.getElementById('menu-power-title').textContent = `${ch.name}'s Power: ${spec.name}`;
       document.getElementById('menu-power-desc').textContent = spec.description;
+    }
+  }
+
+  renderRecentNameChips() {
+    const seen = new Set();
+    const names = [];
+    for (const row of this.leaderboard) {
+      const key = row.username.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        names.push(row.username);
+        if (names.length >= 6) break;
+      }
+    }
+    if (names.length === 0) {
+      this.recentNamesBar.classList.add('hidden');
+      return;
+    }
+    this.recentNamesBar.classList.remove('hidden');
+    this.recentNamesBar.innerHTML = '';
+    for (const nm of names) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'name-chip' + (nm.toLowerCase() === this.username.toLowerCase() ? ' active' : '');
+      chip.textContent = nm;
+      chip.title = `Play as ${nm}`;
+      chip.addEventListener('click', () => {
+        this.username = nm;
+        this.usernameInput.value = nm;
+        this.usernameInput.classList.remove('error');
+        saveGlobalStats({ username: nm });
+        this.renderRecentNameChips();
+      });
+      this.recentNamesBar.appendChild(chip);
     }
   }
 
@@ -218,11 +305,15 @@ class CrossyCrewGame {
     this.activeChip.classList.add('hidden');
     this.powerHud.classList.add('hidden');
     this.resetPowerState();
+    this.renderRecentNameChips();
     this.updateMenuPowerBanner();
     this.updateHud();
   }
 
   startNewRun() {
+    if (!this.validateUsername()) return;
+    if (this.lbOpen) this.closeLeaderboard();
+
     this.state = 'PLAYING';
     this.score = 0;
     this.runCoins = 0;
@@ -245,10 +336,158 @@ class CrossyCrewGame {
     sound.playHop(0);
   }
 
+  async openLeaderboard() {
+    this.lbOpen = true;
+    this.lbModal.classList.remove('hidden');
+    this.renderLeaderboardModal();
+    // Refresh from server in background
+    this.leaderboard = await fetchLeaderboard();
+    this.bestScore = this.getTopLeaderboardScore();
+    this.updateHud();
+    if (this.lbOpen) this.renderLeaderboardModal();
+  }
+
+  closeLeaderboard() {
+    this.lbOpen = false;
+    this.lbModal.classList.add('hidden');
+  }
+
+  renderLeaderboardModal() {
+    this.lbTabAll.classList.toggle('active', this.lbTab === 'all');
+    this.lbTabPlayers.classList.toggle('active', this.lbTab === 'players');
+
+    let rows = this.leaderboard;
+    if (this.lbTab === 'players') {
+      const byUser = new Map();
+      for (const r of this.leaderboard) {
+        const key = r.username.toLowerCase();
+        const prev = byUser.get(key);
+        if (!prev) {
+          byUser.set(key, { ...r, runs: 1 });
+        } else {
+          prev.runs++;
+          if (r.score > prev.score) {
+            prev.score = r.score;
+            prev.charId = r.charId;
+            prev.charName = r.charName;
+            prev.ts = r.ts;
+          }
+        }
+      }
+      rows = Array.from(byUser.values()).sort((a, b) => (b.score - a.score) || (b.ts - a.ts));
+    }
+
+    if (rows.length === 0) {
+      this.lbList.innerHTML = `<div class="lb-empty">No scores yet — enter your name and be the first Crossy Hero on the board!</div>`;
+      return;
+    }
+
+    const myLower = (this.username || '').toLowerCase();
+    this.lbList.innerHTML = '';
+
+    rows.forEach((item, idx) => {
+      const row = document.createElement('div');
+      const isMe = myLower && item.username.toLowerCase() === myLower;
+      row.className = 'lb-row' + (isMe ? ' me' : '');
+
+      const rank = document.createElement('span');
+      rank.className = 'lb-rank';
+      rank.textContent = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
+
+      const hero = this.crewMap.get(item.charId) || this.crew[0];
+      const img = document.createElement('img');
+      img.className = 'lb-avatar';
+      img.src = hero ? hero.croppedDataUrl : 'photos/Dad.png';
+      img.alt = item.charName;
+
+      const info = document.createElement('div');
+      info.className = 'lb-info';
+      const userEl = document.createElement('div');
+      userEl.className = 'lb-user';
+      userEl.textContent = item.username;
+      const metaEl = document.createElement('div');
+      metaEl.className = 'lb-meta';
+      metaEl.textContent = this.lbTab === 'players'
+        ? `${item.charName} · ${item.runs} ${item.runs === 1 ? 'run' : 'runs'}`
+        : `Hero: ${item.charName}`;
+      info.appendChild(userEl);
+      info.appendChild(metaEl);
+
+      const scoreEl = document.createElement('span');
+      scoreEl.className = 'lb-score';
+      scoreEl.textContent = String(item.score);
+
+      row.appendChild(rank);
+      row.appendChild(img);
+      row.appendChild(info);
+      row.appendChild(scoreEl);
+      this.lbList.appendChild(row);
+    });
+  }
+
+  renderGameOverMiniBoard() {
+    const el = document.getElementById('gameover-top-list');
+    if (!el) return;
+    const top = this.leaderboard.slice(0, 3);
+    if (top.length === 0) {
+      el.innerHTML = `<div class="mini-board-row">Play to set the first score!</div>`;
+      return;
+    }
+    el.innerHTML = '';
+    top.forEach((item, idx) => {
+      const row = document.createElement('div');
+      const isHighlight = item.id === this.lastRunRecordId || (this.username && item.username.toLowerCase() === this.username.toLowerCase());
+      row.className = 'mini-board-row' + (isHighlight ? ' me' : '');
+
+      const hero = this.crewMap.get(item.charId) || this.crew[0];
+      row.innerHTML = `
+        <span class="mini-board-rank">${idx === 0 ? '🥇' : idx === 1 ? '🥈' : '🥉'}</span>
+        <img src="${hero ? hero.croppedDataUrl : 'photos/Dad.png'}" alt="" />
+        <span class="mini-board-name"></span>
+        <span class="mini-board-score">${item.score}</span>
+      `;
+      row.querySelector('.mini-board-name').textContent = `${item.username} (${item.charName})`;
+      el.appendChild(row);
+    });
+  }
+
   bindUI() {
     document.getElementById('btn-play').addEventListener('click', () => this.startNewRun());
     document.getElementById('btn-retry').addEventListener('click', () => this.startNewRun());
     document.getElementById('btn-menu').addEventListener('click', () => this.resetToMenuWorld());
+
+    this.usernameInput.addEventListener('input', () => {
+      this.usernameInput.classList.remove('error');
+      this.username = this.usernameInput.value.trim().slice(0, 18);
+      saveGlobalStats({ username: this.username });
+      this.renderRecentNameChips();
+    });
+
+    this.usernameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.startNewRun();
+      }
+    });
+
+    const openLb = () => this.openLeaderboard();
+    document.getElementById('btn-leaderboard').addEventListener('click', openLb);
+    document.getElementById('btn-open-scores-menu').addEventListener('click', openLb);
+    document.getElementById('btn-open-scores-over').addEventListener('click', openLb);
+    document.getElementById('btn-close-lb').addEventListener('click', () => this.closeLeaderboard());
+    this.lbModal.addEventListener('click', (e) => {
+      if (e.target === this.lbModal) this.closeLeaderboard();
+    });
+
+    this.lbTabAll.addEventListener('click', () => {
+      this.lbTab = 'all';
+      this.renderLeaderboardModal();
+    });
+    this.lbTabPlayers.addEventListener('click', () => {
+      this.lbTab = 'players';
+      this.renderLeaderboardModal();
+    });
+
     this.powerFireBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.triggerSpecialPower();
@@ -263,7 +502,7 @@ class CrossyCrewGame {
       this.cameosEnabled = !this.cameosEnabled;
       saveGlobalStats({ cameosEnabled: this.cameosEnabled });
       this.syncToggleButtons();
-      this.showToast(this.cameosEnabled ? 'Crew Cameos ON — other characters appear in the world!' : 'Crew Cameos OFF');
+      this.showToast(this.cameosEnabled ? 'Hero Cameos ON — other heroes appear in the world!' : 'Hero Cameos OFF');
     });
   }
 
@@ -275,6 +514,16 @@ class CrossyCrewGame {
 
   bindInputs() {
     window.addEventListener('keydown', (e) => {
+      if (this.lbOpen) {
+        if (e.key === 'Escape') this.closeLeaderboard();
+        return;
+      }
+
+      // Allow normal typing when focused in the username input
+      if (document.activeElement === this.usernameInput) {
+        return;
+      }
+
       const key = e.key;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'w', 'W', 'a', 'A', 's', 'S', 'd', 'D'].includes(key)) {
         e.preventDefault();
@@ -312,7 +561,7 @@ class CrossyCrewGame {
 
     // Pointer / touch tap & swipe on canvas
     this.canvas.addEventListener('pointerdown', (e) => {
-      if (this.state !== 'PLAYING') return;
+      if (this.state !== 'PLAYING' || this.lbOpen) return;
       this.touchStart = { x: e.clientX, y: e.clientY };
     });
 
@@ -416,7 +665,8 @@ class CrossyCrewGame {
       sound.playSquish();
     }
 
-    if (this.score > this.bestScore) {
+    const prevTop = this.getTopLeaderboardScore();
+    if (this.score > prevTop) {
       this.bestScore = this.score;
       this.isNewBest = true;
       saveGlobalStats({ bestScore: this.bestScore });
@@ -428,6 +678,27 @@ class CrossyCrewGame {
       saveCharBestScore(active.id, this.score);
     }
     saveGlobalStats({ coins: this.totalCoins });
+
+    // Record this player's score immediately (local + Cloudflare KV)
+    if (this.username) {
+      submitScore({
+        username: this.username,
+        score: this.score,
+        charId: active ? active.id : 'dad',
+        charName: active ? active.name : 'Hero',
+      }).then(({ record, scores }) => {
+        this.lastRunRecordId = record.id;
+        this.leaderboard = scores;
+        this.bestScore = this.getTopLeaderboardScore();
+        this.updateHud();
+        this.renderRecentNameChips();
+        if (this.state === 'GAMEOVER') {
+          document.getElementById('gameover-best').textContent = String(this.bestScore);
+          this.renderGameOverMiniBoard();
+        }
+        if (this.lbOpen) this.renderLeaderboardModal();
+      });
+    }
   }
 
   showGameOver() {
@@ -435,10 +706,10 @@ class CrossyCrewGame {
     const ch = this.getActiveChar();
 
     document.getElementById('gameover-avatar').src = ch ? ch.croppedDataUrl : '';
-    document.getElementById('gameover-name').textContent = ch ? ch.name : 'Runner';
+    document.getElementById('gameover-name').textContent = `${this.username} · ${ch ? ch.name : 'Hero'}`;
     document.getElementById('gameover-stamp').textContent = CAUSE_LABELS[this.deathCause] || 'GAME OVER';
     document.getElementById('gameover-score').textContent = String(this.score);
-    document.getElementById('gameover-best').textContent = String(this.bestScore);
+    document.getElementById('gameover-best').textContent = String(this.getTopLeaderboardScore());
     document.getElementById('gameover-coins').textContent = `+${this.runCoins}`;
     document.getElementById('gameover-newbest').classList.toggle('hidden', !this.isNewBest);
 
@@ -446,6 +717,7 @@ class CrossyCrewGame {
       sound.playNewBest();
     }
 
+    this.renderGameOverMiniBoard();
     this.renderCrewStrips();
     this.updateMenuPowerBanner();
     this.activeChip.classList.add('hidden');
@@ -527,8 +799,7 @@ class CrossyCrewGame {
           );
         } else if (spec.kind === 'freeze') {
           const nextDur = this.getFreezeDuration().toFixed(1);
-          const color = spec.theme === 'pink' ? '#f472b6' : '#38bdf8';
-          this.world.spawnParticles(tileX, tileY, 0.45, color, 16, 3.4);
+          this.world.spawnParticles(tileX, tileY, 0.45, '#38bdf8', 16, 3.4);
           this.world.spawnFloatingText(tileX, tileY, `FREEZE ${nextDur}s!`, '#7dd3fc');
           this.showToast(`❄️ Longer Freeze! Freezes time for ${nextDur}s!`);
         }
@@ -602,8 +873,6 @@ class CrossyCrewGame {
     this.timeSec += dt;
 
     const isFrozen = this.state === 'PLAYING' && this.freezeTimer > 0;
-
-    // Simulate world entities (frozen when Loaf's Time-Freeze Bark is active!)
     this.world.update(dt, this.player.y, this.state === 'PLAYING' ? sound : null, isFrozen);
 
     if (this.state === 'MENU') {
@@ -623,9 +892,8 @@ class CrossyCrewGame {
       return;
     }
 
-    if (this.state !== 'PLAYING') return;
+    if (this.state !== 'PLAYING' || this.lbOpen) return;
 
-    // Tick freeze timer, special power cooldown, recoil, and screen shake
     if (this.freezeTimer > 0) {
       this.freezeTimer = Math.max(0, this.freezeTimer - dt);
       this.updateFreezeOverlay();
@@ -641,10 +909,8 @@ class CrossyCrewGame {
       this.screenShake = Math.max(0, this.screenShake - dt * 3.8);
     }
 
-    // Consume buffered move if landed
     this.tryConsumeMove();
 
-    // Update hop interpolation (Loaf & all players always move freely even during freeze!)
     if (this.player.hopping) {
       this.player.hopTimer += dt;
       const t = Math.min(1, this.player.hopTimer / HOP_DURATION);
@@ -699,7 +965,7 @@ class CrossyCrewGame {
       this.updateHud();
     }
 
-    // Collect special-power upgrade orbs
+    // Collect power-up orbs
     if (lane && lane.powerUp && !lane.powerUp.collected && Math.abs(this.player.x - lane.powerUp.x) < 0.68) {
       lane.powerUp.collected = true;
       this.applyPowerUp(lane.powerUp.kind, lane.powerUp.x, curRow);
@@ -719,7 +985,6 @@ class CrossyCrewGame {
           this.triggerDeath('water');
           return;
         }
-        // Only drift with the log when time is NOT frozen
         if (!isFrozen) {
           this.player.x += lane.dir * lane.speed * dt;
         }
@@ -752,7 +1017,7 @@ class CrossyCrewGame {
       }
     }
 
-    // Keep camera centered so BOTH left and right borders remain clearly visible on phones!
+    // Keep camera centered so BOTH left and right borders remain clearly visible on phones
     const targetCamX = Math.max(-1.2, Math.min(1.2, this.player.x * 0.22));
     this.camX += (targetCamX - this.camX) * Math.min(1, dt * 6);
 
@@ -764,7 +1029,6 @@ class CrossyCrewGame {
       this.camY += creepSpeed * dt;
     }
 
-    // Matches the visible lower red/yellow hazard border drawn at camY - 5.45
     if (this.player.y < this.camY - 5.85) {
       this.triggerDeath('camera');
     }
@@ -802,7 +1066,7 @@ class CrossyCrewGame {
 
   updateHud(bumpScore = false) {
     this.scoreEl.textContent = String(this.score);
-    this.bestEl.textContent = String(Math.max(this.bestScore, this.score));
+    this.bestEl.textContent = String(Math.max(this.getTopLeaderboardScore(), this.score));
     this.coinsEl.textContent = String(this.totalCoins);
     if (bumpScore) {
       this.scoreEl.classList.remove('bump');
@@ -816,6 +1080,7 @@ class CrossyCrewGame {
     const ch = this.getActiveChar();
     if (!ch) return;
     this.activeAvatar.src = ch.croppedDataUrl;
+    this.activeUserEl.textContent = this.username || 'Player';
     this.activeName.textContent = ch.name;
   }
 
@@ -868,6 +1133,6 @@ class CrossyCrewGame {
 }
 
 window.addEventListener('DOMContentLoaded', () => {
-  new CrossyCrewGame();
+  new CrossyHeroesGame();
 });
 })(window.CrossyCrew = window.CrossyCrew || {});

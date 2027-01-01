@@ -1006,7 +1006,11 @@ class Renderer {
     }
 
     if (style === 'bobblehead') {
-      this.drawStyleBobblehead(ctx, img, accent, s, hopProgress, Boolean(charObj.isCutoutHead), weapon, powerReady, blasterRecoil, timeSec, state.facing || 1);
+      if (charObj.bodyType === 'dog') {
+        this.drawVoxelDogBody(ctx, img, accent, charObj.collarColor || '#ef4444', s, hopProgress, state.facing || 1, timeSec);
+      } else {
+        this.drawStyleBobblehead(ctx, img, accent, s, hopProgress, Boolean(charObj.isCutoutHead), weapon, powerReady, blasterRecoil, timeSec, state.facing || 1);
+      }
     } else if (style === 'standee') {
       this.drawStyleStandee(ctx, img, accent, s);
       if (weapon === 'gun') this.drawBlasterProp(ctx, s, powerReady, blasterRecoil);
@@ -1177,6 +1181,103 @@ class Renderer {
     shine.addColorStop(0.45, 'rgba(255,255,255,0.0)');
     ctx.fillStyle = shine;
     ctx.fillRect(-r, headY - r, r * 2, r * 2);
+    ctx.restore();
+  }
+
+  /**
+   * Chunky 4-legged 3D Voxel Dog Body for Loafy (and any future dog heroes!).
+   * Flips cleanly left/right with movement, wags curled pug tail, and trots legs on hop.
+   */
+  drawVoxelDogBody(ctx, img, furColor, collarColor, s, hopProgress, facing = 1, timeSec = 0) {
+    const faceDir = facing < 0 ? -1 : 1;
+    const furFront = furColor;
+    const furTop = darken(furColor, 1.1);
+    const furSide = darken(furColor, 0.78);
+    const furShadow = darken(furColor, 0.64);
+    const pawColor = '#5c3b22';
+    const stride = Math.sin(hopProgress * Math.PI) * 5 * s;
+    const wag = Math.sin(timeSec * 12) * 0.24;
+
+    ctx.save();
+    ctx.scale(faceDir, 1);
+
+    // Back-far legs (behind torso)
+    ctx.fillStyle = furShadow;
+    ctx.fillRect(-19 * s, -12 * s - stride * 0.6, 7 * s, 11 * s);
+    ctx.fillRect(6 * s, -12 * s + stride * 0.5, 7 * s, 11 * s);
+
+    // Curled chunky voxel pug tail wagging on back-left end
+    ctx.save();
+    ctx.translate(-22 * s, -26 * s);
+    ctx.rotate(wag);
+    ctx.fillStyle = furSide;
+    ctx.fillRect(-7 * s, -8 * s, 8 * s, 8 * s);
+    ctx.fillStyle = furTop;
+    ctx.fillRect(-5 * s, -11 * s, 7 * s, 5 * s);
+    ctx.fillStyle = pawColor;
+    ctx.fillRect(-3 * s, -7 * s, 3 * s, 3 * s);
+    ctx.restore();
+
+    // Horizontal chunky 3D voxel pug torso (front + top + side depth)
+    // Top back face
+    ctx.fillStyle = furTop;
+    ctx.beginPath();
+    ctx.moveTo(-22 * s, -28 * s);
+    ctx.lineTo(14 * s, -28 * s);
+    ctx.lineTo(20 * s, -34 * s);
+    ctx.lineTo(-16 * s, -34 * s);
+    ctx.closePath();
+    ctx.fill();
+
+    // Right chest depth face
+    ctx.fillStyle = furSide;
+    ctx.beginPath();
+    ctx.moveTo(14 * s, -28 * s);
+    ctx.lineTo(20 * s, -34 * s);
+    ctx.lineTo(20 * s, -16 * s);
+    ctx.lineTo(14 * s, -10 * s);
+    ctx.closePath();
+    ctx.fill();
+
+    // Main side torso face
+    ctx.fillStyle = furFront;
+    ctx.fillRect(-22 * s, -28 * s, 36 * s, 18 * s);
+
+    // Lighter cream pug belly highlight
+    ctx.fillStyle = '#f6dfb0';
+    ctx.fillRect(-16 * s, -14 * s, 26 * s, 4 * s);
+
+    // Front-near 2 stubby pug legs with dark brown paws
+    // Rear near leg
+    ctx.fillStyle = furFront;
+    ctx.fillRect(-18 * s, -11 * s + stride * 0.5, 8 * s, 9 * s);
+    ctx.fillStyle = pawColor;
+    ctx.fillRect(-18 * s, -5 * s + stride * 0.5, 8 * s, 5 * s);
+
+    // Front near leg
+    ctx.fillStyle = furFront;
+    ctx.fillRect(6 * s, -11 * s - stride * 0.6, 8 * s, 9 * s);
+    ctx.fillStyle = pawColor;
+    ctx.fillRect(6 * s, -5 * s - stride * 0.6, 8 * s, 5 * s);
+
+    // Cute chunky voxel collar + golden name tag around Loafy's neck
+    ctx.fillStyle = collarColor;
+    ctx.fillRect(7 * s, -30 * s, 11 * s, 5 * s);
+    ctx.fillStyle = '#ffde59';
+    ctx.fillRect(14 * s, -26 * s, 4 * s, 5 * s);
+
+    // Loafy's chunky 3/4 voxel pug head sitting forward on his dog body!
+    if (img) {
+      const headSize = 54 * s;
+      ctx.save();
+      ctx.translate(10 * s, -44 * s);
+      ctx.shadowColor = 'rgba(15, 25, 45, 0.3)';
+      ctx.shadowBlur = 5 * s;
+      ctx.shadowOffsetY = 3 * s;
+      ctx.drawImage(img, -headSize / 2, -headSize / 2, headSize, headSize);
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 

@@ -181,6 +181,12 @@ html, body {
   box-shadow: 0 4px 0 var(--blue-dark);
 }
 
+.pill-gold {
+  background: linear-gradient(135deg, #f59e0b 0%, #eab308 100%);
+  color: #3b2300;
+  box-shadow: 0 4px 0 #b45309;
+}
+
 .icon-btn:active, .pill-btn:active, .arcade-btn:active {
   transform: translateY(3px);
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
@@ -214,6 +220,300 @@ html, body {
   object-fit: cover;
   border: 2px solid #fff;
   background: radial-gradient(circle at 35% 30%, #e6f6ff, #9ad9ff);
+  flex-shrink: 0;
+}
+
+.active-chip-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+  min-width: 0;
+}
+
+.active-chip-user {
+  font-size: 13px;
+  font-weight: 900;
+  color: #ffde59;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.active-chip-hero {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.88);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ==================== USERNAME INPUT & LEADERBOARD ==================== */
+.player-name-box {
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1.5px solid #e6ecf5;
+}
+
+.player-name-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.username-input {
+  width: 100%;
+  border: 2.5px solid #cfdcf0;
+  border-radius: 12px;
+  padding: 9px 12px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+  background: #ffffff;
+  outline: none;
+  font-family: inherit;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.username-input:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgba(47, 137, 255, 0.18);
+}
+
+.username-input.error {
+  border-color: var(--red);
+  box-shadow: 0 0 0 3px rgba(255, 78, 91, 0.22);
+  animation: shakeX 0.32s ease;
+}
+
+@keyframes shakeX {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  50% { transform: translateX(6px); }
+  75% { transform: translateX(-4px); }
+}
+
+.recent-names-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+
+.name-chip {
+  border: 1.5px solid #d5e1f2;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.name-chip:hover, .name-chip.active {
+  background: #e4f0ff;
+  border-color: var(--blue);
+  color: var(--blue-dark);
+}
+
+.gameover-mini-board {
+  border-top: 1px solid #e6ecf5;
+  padding-top: 10px;
+  margin-bottom: 10px;
+}
+
+.mini-board-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mini-board-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.mini-board-row.me {
+  background: #fff7d6;
+  border: 1.5px solid #facc15;
+}
+
+.mini-board-row img {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: radial-gradient(circle at 35% 30%, #e6f6ff, #9ad9ff);
+}
+
+.mini-board-rank {
+  width: 24px;
+  text-align: center;
+  font-weight: 900;
+}
+
+.mini-board-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mini-board-score {
+  font-weight: 900;
+  color: var(--blue-dark);
+}
+
+/* Full High Scores Modal */
+.lb-shell {
+  width: min(520px, 96vw);
+  max-height: 86dvh;
+  background: #ffffff;
+  border-radius: 24px;
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: popIn 0.2s ease;
+}
+
+.lb-topbar {
+  padding: 16px 20px;
+  border-bottom: 1px solid #e7edf6;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.lb-topbar h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 900;
+}
+
+.lb-sub {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.lb-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 10px 16px;
+  background: #f8fafd;
+  border-bottom: 1px solid #e7edf6;
+}
+
+.lb-tab {
+  border: none;
+  background: transparent;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink-muted);
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.lb-tab.active {
+  background: #ffffff;
+  color: var(--blue-dark);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.lb-list {
+  padding: 12px 16px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1;
+}
+
+.lb-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: var(--surface-soft);
+  border: 1.5px solid transparent;
+}
+
+.lb-row.me {
+  background: #fff8db;
+  border-color: #facc15;
+}
+
+.lb-rank {
+  width: 30px;
+  text-align: center;
+  font-weight: 900;
+  font-size: 15px;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.lb-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #fff;
+  background: radial-gradient(circle at 35% 30%, #e6f6ff, #9ad9ff);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+  flex-shrink: 0;
+}
+
+.lb-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.lb-user {
+  font-size: 14.5px;
+  font-weight: 900;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lb-meta {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.lb-score {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--blue-dark);
+  flex-shrink: 0;
+}
+
+.lb-empty {
+  text-align: center;
+  padding: 32px 16px;
+  color: var(--ink-muted);
+  font-weight: 700;
+  font-size: 14px;
 }
 
 /* ==================== FREEZE OVERLAY (Loaf's Bark Freeze) ==================== */
@@ -1370,5 +1670,8 @@ html, body {
   .game-subtitle {
     font-size: 13.5px;
     margin-top: 8px;
+  }
+  .btn-label-hide-xs {
+    display: none;
   }
 }

@@ -1,6 +1,6 @@
-# Crossy Crew — Superpowers Guide & Ideas
+# Crossy Heroes — Superpowers Guide & Ideas
 
-This document tracks the implemented superpowers in **Crossy Crew** (`https://crew.eindhoven.homes`) and an extensive catalog of superpower ideas for upcoming characters.
+This document tracks the implemented superpowers in **Crossy Heroes** (`https://crossy.eindhoven.homes`) and an extensive catalog of superpower ideas for upcoming heroes.
 
 ---
 

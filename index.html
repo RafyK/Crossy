@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Crossy Crew — Super Arcade Hopper</title>
+  <title>Crossy Heroes — Super Arcade Hopper</title>
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
@@ -11,7 +11,7 @@
     <!-- Main Game Canvas -->
     <canvas id="game-canvas"></canvas>
 
-    <!-- Time-Freeze Frost Overlay (active during Loaf's Bark Freeze) -->
+    <!-- Time-Freeze Frost Overlay (active during Loafy/Taylor Freeze) -->
     <div id="freeze-overlay" class="freeze-overlay hidden">
       <div class="freeze-banner">❄️ TIME FROZEN · <span id="freeze-timer-text">2.0s</span></div>
     </div>
@@ -20,7 +20,7 @@
     <header id="hud" class="hud">
       <div class="hud-left">
         <div id="score-display" class="score-big">0</div>
-        <div class="best-pill" title="Personal Best">
+        <div class="best-pill" title="Top High Score">
           <span class="trophy-icon">★</span>
           <span id="best-display">0</span>
         </div>
@@ -31,7 +31,11 @@
           <span class="coin-dot"></span>
           <span id="coins-display">0</span>
         </div>
-        <button id="btn-cameos" class="icon-btn" title="Toggle Crew Cameos (other characters appear in the world)" aria-label="Toggle Crew Cameos">
+        <button id="btn-leaderboard" class="pill-btn pill-gold" title="High Scores Leaderboard" aria-label="High Scores">
+          <span>🏆</span>
+          <span class="btn-label-hide-xs">Scores</span>
+        </button>
+        <button id="btn-cameos" class="icon-btn" title="Toggle Hero Cameos" aria-label="Toggle Hero Cameos">
           <span class="btn-emoji">👥</span>
         </button>
         <button id="btn-sound" class="icon-btn" title="Toggle Sound" aria-label="Toggle Sound">
@@ -40,13 +44,16 @@
       </div>
     </header>
 
-    <!-- Active Character Badge (Bottom Left during gameplay) -->
+    <!-- Active Player & Hero Badge (Bottom Left during gameplay) -->
     <div id="active-player-chip" class="active-player-chip hidden">
       <img id="active-player-avatar" alt="" />
-      <span id="active-player-name">Player</span>
+      <div class="active-chip-text">
+        <span id="active-player-user" class="active-chip-user">Player</span>
+        <span id="active-player-name" class="active-chip-hero">Dad</span>
+      </div>
     </div>
 
-    <!-- Special Power HUD (Bottom Right during gameplay when character has a power) -->
+    <!-- Special Power HUD (Bottom Right during gameplay when hero has a power) -->
     <div id="power-hud" class="power-hud hidden">
       <div class="power-upgrades">
         <span id="power-stat-primary" class="power-stat-pill" title="Power Upgrade">💥 1 Row</span>
@@ -66,17 +73,34 @@
     <section id="menu-overlay" class="overlay menu-overlay">
       <div class="title-block">
         <div class="title-badge">SUPER POWERS EDITION</div>
-        <h1 class="game-title">CROSSY<span>CREW</span></h1>
-        <p class="game-subtitle">Pick your hero, unleash special powers, and hop through traffic, rivers &amp; rails!</p>
+        <h1 class="game-title">CROSSY<span>HEROES</span></h1>
+        <p class="game-subtitle">Enter your name, pick a hero, and unleash superpowers across traffic, rivers &amp; rails!</p>
       </div>
 
-      <!-- Curated Character Roster Carousel (scales to many characters) -->
+      <!-- Player Name + Hero Selection Card -->
       <div class="crew-bar-wrap">
+        <!-- Required Username Input -->
+        <div class="player-name-box">
+          <div class="player-name-row">
+            <label for="input-player-name" class="crew-bar-label">YOUR NAME (REQUIRED)</label>
+            <button id="btn-open-scores-menu" type="button" class="link-btn">🏆 View High Scores</button>
+          </div>
+          <input
+            id="input-player-name"
+            class="username-input"
+            type="text"
+            maxlength="18"
+            autocomplete="nickname"
+            placeholder="Type your username to start..."
+          />
+          <div id="recent-names-bar" class="recent-names-bar hidden"></div>
+        </div>
+
         <div class="crew-bar-header">
-          <span class="crew-bar-label">CHOOSE YOUR CHARACTER (<span id="menu-crew-count">0</span>)</span>
+          <span class="crew-bar-label">CHOOSE YOUR HERO (<span id="menu-crew-count">0</span>)</span>
           <span id="menu-char-best" class="crew-best-tag">★ Best: 0</span>
         </div>
-        <div id="menu-crew-list" class="crew-strip" role="listbox" aria-label="Select character"></div>
+        <div id="menu-crew-list" class="crew-strip" role="listbox" aria-label="Select hero"></div>
         <div id="menu-power-info" class="power-info-banner">
           <span id="menu-power-icon" class="power-info-icon">🔫</span>
           <div class="power-info-text">
@@ -107,11 +131,11 @@
       <div class="gameover-card">
         <div class="gameover-header">
           <div class="portrait-frame">
-            <img id="gameover-avatar" alt="Character" />
+            <img id="gameover-avatar" alt="Hero" />
             <span id="gameover-stamp" class="cause-stamp">BONKED!</span>
           </div>
           <div class="gameover-meta">
-            <div id="gameover-name" class="gameover-char-name">Player</div>
+            <div id="gameover-name" class="gameover-char-name">Player · Dad</div>
             <div id="gameover-newbest" class="new-best-badge hidden">★ NEW HIGH SCORE!</div>
             <div class="gameover-scores">
               <div class="score-box">
@@ -119,7 +143,7 @@
                 <span id="gameover-score" class="score-val">0</span>
               </div>
               <div class="score-box">
-                <span class="score-label">BEST</span>
+                <span class="score-label">TOP</span>
                 <span id="gameover-best" class="score-val">0</span>
               </div>
               <div class="score-box">
@@ -130,9 +154,18 @@
           </div>
         </div>
 
+        <!-- Mini Leaderboard Preview -->
+        <div class="gameover-mini-board">
+          <div class="crew-bar-header">
+            <span class="crew-bar-label">🏆 TOP SCORES</span>
+            <button id="btn-open-scores-over" type="button" class="link-btn">See All Scores</button>
+          </div>
+          <div id="gameover-top-list" class="mini-board-list"></div>
+        </div>
+
         <div class="gameover-crew-switch">
           <div class="crew-bar-header">
-            <span class="crew-bar-label">SWITCH CHARACTER</span>
+            <span class="crew-bar-label">SWITCH HERO</span>
           </div>
           <div id="gameover-crew-list" class="crew-strip compact"></div>
         </div>
@@ -148,6 +181,26 @@
         </div>
       </div>
     </section>
+
+    <!-- High Scores Leaderboard Modal -->
+    <div id="leaderboard-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="lb-title">
+      <div class="lb-shell">
+        <div class="lb-topbar">
+          <div>
+            <h2 id="lb-title">🏆 Crossy Heroes High Scores</h2>
+            <p class="lb-sub">All player scores stored in the game — reuse any name to climb the board!</p>
+          </div>
+          <button id="btn-close-lb" class="close-btn" aria-label="Close High Scores">✕</button>
+        </div>
+
+        <div class="lb-tabs">
+          <button id="tab-lb-all" type="button" class="lb-tab active">All Scores</button>
+          <button id="tab-lb-players" type="button" class="lb-tab">Best per Player</button>
+        </div>
+
+        <div id="lb-list" class="lb-list"></div>
+      </div>
+    </div>
 
     <!-- Subtle Toast Notification -->
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>

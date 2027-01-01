@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Crossy Crew — Super Arcade Hopper</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Main Game Canvas -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Time-Freeze Frost Overlay (active during Loaf's Bark Freeze) -->
+    <div id="freeze-overlay" class="freeze-overlay hidden">
+      <div class="freeze-banner">❄️ TIME FROZEN · <span id="freeze-timer-text">2.0s</span></div>
+    </div>
+
+    <!-- In-Game Floating HUD -->
+    <header id="hud" class="hud">
+      <div class="hud-left">
+        <div id="score-display" class="score-big">0</div>
+        <div class="best-pill" title="Personal Best">
+          <span class="trophy-icon">★</span>
+          <span id="best-display">0</span>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="coin-pill" title="Coins Collected">
+          <span class="coin-dot"></span>
+          <span id="coins-display">0</span>
+        </div>
+        <button id="btn-cameos" class="icon-btn" title="Toggle Crew Cameos (other characters appear in the world)" aria-label="Toggle Crew Cameos">
+          <span class="btn-emoji">👥</span>
+        </button>
+        <button id="btn-sound" class="icon-btn" title="Toggle Sound" aria-label="Toggle Sound">
+          <span id="sound-icon">🔊</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Active Character Badge (Bottom Left during gameplay) -->
+    <div id="active-player-chip" class="active-player-chip hidden">
+      <img id="active-player-avatar" alt="" />
+      <span id="active-player-name">Player</span>
+    </div>
+
+    <!-- Special Power HUD (Bottom Right during gameplay when character has a power) -->
+    <div id="power-hud" class="power-hud hidden">
+      <div class="power-upgrades">
+        <span id="power-stat-primary" class="power-stat-pill" title="Power Upgrade">💥 1 Row</span>
+        <span id="power-stat-cd" class="power-stat-pill" title="Cooldown">⚡ 5.0s</span>
+      </div>
+      <button id="btn-fire-power" class="power-fire-btn ready" type="button" title="Use Special Power (E / Shift / Click)">
+        <div id="power-cd-fill" class="power-cd-fill"></div>
+        <div class="power-btn-content">
+          <span id="power-btn-icon" class="power-icon">🔫</span>
+          <span id="power-btn-label" class="power-btn-label">BLAST!</span>
+          <kbd class="power-key">E</kbd>
+        </div>
+      </button>
+    </div>
+
+    <!-- Start / Title Overlay -->
+    <section id="menu-overlay" class="overlay menu-overlay">
+      <div class="title-block">
+        <div class="title-badge">SUPER POWERS EDITION</div>
+        <h1 class="game-title">CROSSY<span>CREW</span></h1>
+        <p class="game-subtitle">Pick your hero, unleash special powers, and hop through traffic, rivers &amp; rails!</p>
+      </div>
+
+      <!-- Curated Character Roster Carousel (scales to many characters) -->
+      <div class="crew-bar-wrap">
+        <div class="crew-bar-header">
+          <span class="crew-bar-label">CHOOSE YOUR CHARACTER (<span id="menu-crew-count">0</span>)</span>
+          <span id="menu-char-best" class="crew-best-tag">★ Best: 0</span>
+        </div>
+        <div id="menu-crew-list" class="crew-strip" role="listbox" aria-label="Select character"></div>
+        <div id="menu-power-info" class="power-info-banner">
+          <span id="menu-power-icon" class="power-info-icon">🔫</span>
+          <div class="power-info-text">
+            <div id="menu-power-title" class="power-info-title">Car Blaster</div>
+            <div id="menu-power-desc" class="power-info-desc">Obliterates cars ahead within a small radius.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="menu-actions">
+        <button id="btn-play" class="arcade-btn arcade-green">
+          <span>PLAY</span>
+          <kbd>SPACE</kbd>
+        </button>
+      </div>
+
+      <div class="controls-hint">
+        <span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> or <kbd>WASD</kbd> to hop</span>
+        <span class="sep">•</span>
+        <span><kbd>E</kbd> / <kbd>SHIFT</kbd> Special Power</span>
+        <span class="sep">•</span>
+        <span>Tap / Swipe on touch</span>
+      </div>
+    </section>
+
+    <!-- Game Over Overlay -->
+    <section id="gameover-overlay" class="overlay gameover-overlay hidden">
+      <div class="gameover-card">
+        <div class="gameover-header">
+          <div class="portrait-frame">
+            <img id="gameover-avatar" alt="Character" />
+            <span id="gameover-stamp" class="cause-stamp">BONKED!</span>
+          </div>
+          <div class="gameover-meta">
+            <div id="gameover-name" class="gameover-char-name">Player</div>
+            <div id="gameover-newbest" class="new-best-badge hidden">★ NEW HIGH SCORE!</div>
+            <div class="gameover-scores">
+              <div class="score-box">
+                <span class="score-label">SCORE</span>
+                <span id="gameover-score" class="score-val">0</span>
+              </div>
+              <div class="score-box">
+                <span class="score-label">BEST</span>
+                <span id="gameover-best" class="score-val">0</span>
+              </div>
+              <div class="score-box">
+                <span class="score-label">COINS</span>
+                <span id="gameover-coins" class="score-val">+0</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="gameover-crew-switch">
+          <div class="crew-bar-header">
+            <span class="crew-bar-label">SWITCH CHARACTER</span>
+          </div>
+          <div id="gameover-crew-list" class="crew-strip compact"></div>
+        </div>
+
+        <div class="gameover-actions">
+          <button id="btn-retry" class="arcade-btn arcade-green">
+            <span>HOP AGAIN</span>
+            <kbd>SPACE</kbd>
+          </button>
+          <button id="btn-menu" class="arcade-btn arcade-slate">
+            <span>MENU</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Subtle Toast Notification -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="js/sound.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
